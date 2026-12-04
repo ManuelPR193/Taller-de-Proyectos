@@ -231,6 +231,10 @@ class VRPTWSolver:
                 route_nodes.append(0)
 
                 if route_stops:
+                    driving_seconds = sum(
+                        distance_matrix[start][end] / speed_m_per_sec
+                        for start, end in zip(route_nodes, route_nodes[1:])
+                    )
                     # Metrics use the same shortest-road matrix as optimization and map.
                     route_dist_km = sum(distance_matrix[a][b] for a, b in
                                         zip(route_nodes, route_nodes[1:])) / 1000
@@ -249,6 +253,7 @@ class VRPTWSolver:
                         "distancia_total_km": dist_km,
                         "co2_total_kg": co2_kg,
                         "combustible_estimado_l": fuel_l,
+                        "horas_conducidas_estimadas": round(driving_seconds / 3600, 4),
                         "stops": route_stops
                     })
 

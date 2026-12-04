@@ -24,22 +24,44 @@ def current_user(credentials=Depends(bearer), db=Depends(get_db)):
     return user
 
 
-def require_write_user(request: Request, credentials=Depends(bearer), db=Depends(get_db)):
-    if not credentials:
-        raise HTTPException(401, 'Debe iniciar sesion')
-    try:
-        payload = jwt.decode(credentials.credentials, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
-        user = db.query(Usuario).filter(Usuario.email == payload.get('sub')).first()
-    except InvalidTokenError:
-        raise HTTPException(401, 'Token invalido o vencido')
-    if not user or user.estado != 'ACTIVO':
-        raise HTTPException(401, 'Usuario inactivo o inexistente')
+READ_ROLE_POLICIES = (
+    (f"{settings.API_V1_STR}/vehicles", frozenset({"ADMINISTRADOR", "OPERADOR"})),
+    (f"{settings.API_V1_STR}/drivers", frozenset({"ADMINISTRADOR", "OPERADOR", "AUDITOR"})),
+    (f"{settings.API_V1_STR}/clients", frozenset({"ADMINISTRADOR", "OPERADOR", "CLIENTE"})),
+    (f"{settings.API_V1_STR}/orders", frozenset({"ADMINISTRADOR", "OPERADOR", "CLIENTE"})),
+    (
+        f"{settings.API_V1_STR}/routes",
+        frozenset({"ADMINISTRADOR", "OPERADOR", "AUDITOR", "CONDUCTOR", "CLIENTE"}),
+    ),
+    (
+        f"{settings.API_V1_STR}/audit",
+        frozenset({"ADMINISTRADOR", "AUDITOR"}),
+    ),
+)
+
+
+def require_api_access(request: Request, user=Depends(current_user)):
     if request.method in ('GET', 'HEAD', 'OPTIONS'):
+        read_roles = next(
+            (
+                roles
+                for prefix, roles in READ_ROLE_POLICIES
+                if request.url.path == prefix or request.url.path.startswith(prefix + "/")
+            ),
+            None,
+        )
+        if read_roles is None or user.rol not in read_roles:
+            raise HTTPException(403, 'Permisos insuficientes')
         return user
+
     allowed = {'ADMINISTRADOR', 'OPERADOR'}
     if request.url.path.endswith('/deliver-confirm'):
         allowed.add('CONDUCTOR')
-    if request.url.path.startswith(('/api/v1/clients', '/api/v1/orders')):
+    if any(
+        request.url.path == f"{settings.API_V1_STR}/{resource}"
+        or request.url.path.startswith(f"{settings.API_V1_STR}/{resource}/")
+        for resource in ('clients', 'orders')
+    ):
         allowed.add('CLIENTE')
     if user.rol not in allowed:
         raise HTTPException(403, 'Permisos insuficientes')
@@ -49,7 +71,10 @@ def require_write_user(request: Request, credentials=Depends(bearer), db=Depends
 # Password hashing
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-# Failed login tracker in-memory for RN-001 (or persistent in DB)
+# This lockout tracker is process-local: restarts clear it, worker replicas do not
+# share it, and arbitrary email addresses can grow it without bound. Because it is
+# keyed only by account, an attacker can also intentionally lock a victim out.
+# Use a shared, rate-limited store before relying on it across multiple workers.
 # Structure: { email: {"failed_count": int, "locked_until": datetime | None} }
 failed_login_tracker: Dict[str, Dict] = {}
 

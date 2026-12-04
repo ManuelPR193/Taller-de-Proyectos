@@ -1,5 +1,6 @@
 import React, { useEffect, useState, lazy, Suspense } from 'react';
 import { api, today } from '../services/api';
+import { ChangeRouteDriver } from '../components/ChangeRouteDriver';
 const InteractiveMap = lazy(()=>import('../components/InteractiveMap').then(m=>({default:m.InteractiveMap})));
 import { Play, Zap, CheckCircle2, AlertTriangle, Truck, Clock, Sparkles, Navigation, Layers, ShieldCheck } from 'lucide-react';
 
@@ -144,7 +145,12 @@ export const Rutas = () => {
             Cargando georreferenciación en mapa...
           </div>
         ) : (
-          <Suspense fallback={<p>Cargando mapa; consulte las paradas abajo.</p>}><InteractiveMap routes={routes} orders={orders} /></Suspense>
+          <Suspense fallback={<p>Cargando mapa; consulte las paradas abajo.</p>}>
+            <InteractiveMap
+              routes={routes.filter(route => route.detalles?.length)}
+              orders={orders}
+            />
+          </Suspense>
         )}
       </div>
 
@@ -172,8 +178,14 @@ export const Rutas = () => {
                     <span className="w-3.5 h-3.5 rounded-full bg-emerald-400 shadow-sm shadow-emerald-400"></span>
                     <span className="font-bold text-white text-base">Ruta #{idx + 1} — {route.vehiculo?.placa}</span>
                   </div>
-                  <span className="badge-eco">{route.estado}</span>
+                  <div className="flex items-center gap-2">
+                    <span className={`badge-eco ${route.origen === 'MANUAL' ? 'border-amber-500/40 text-amber-300' : ''}`}>
+                      {route.origen === 'MANUAL' ? 'MANUAL · PROTEGIDA' : 'OPTIMIZADA'}
+                    </span>
+                    <span className="badge-eco">{route.estado}</span>
+                  </div>
                 </div>
+                <ChangeRouteDriver route={route} onChanged={loadData} />
 
                 <div className="grid grid-cols-3 gap-2 text-center text-xs bg-slate-950/70 p-3 rounded-xl border border-slate-800">
                   <div>
@@ -215,7 +227,7 @@ export const Rutas = () => {
                     Secuencia de Paradas ({route.detalles?.length || 0}):
                   </span>
                   <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                    {route.detalles?.map(det => (
+                    {route.detalles?.length ? route.detalles.map(det => (
                       <div key={det.ruta_detalle_id} className="flex items-center justify-between text-xs bg-slate-900/60 p-2.5 rounded-lg border border-slate-800/80 hover:border-slate-700 transition">
                         <div className="flex items-center gap-2.5">
                           <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 text-[11px] font-extrabold flex items-center justify-center border border-emerald-500/40">
@@ -227,7 +239,9 @@ export const Rutas = () => {
                           Est: {det.hora_estimada ? new Date(det.hora_estimada).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--'}
                         </span>
                       </div>
-                    ))}
+                    )) : (
+                      <p className="text-xs text-slate-400">Reserva de vehículo y conductor; aún no tiene pedidos.</p>
+                    )}
                   </div>
                 </div>
               </div>

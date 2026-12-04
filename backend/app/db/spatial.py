@@ -27,4 +27,5 @@ def install_spatial_index(engine):
 
 VIEWPORT_SQL = '''SELECT p.pedido_id FROM pedidos_geo g JOIN pedidos p ON p.rowid=g.id
 WHERE g.min_lat<=:north AND g.max_lat>=:south AND g.min_lng<=:east AND g.max_lng>=:west
+AND p.estado != 'CANCELADO'
 AND p.latitud BETWEEN :south AND :north AND p.longitud BETWEEN :west AND :east'''

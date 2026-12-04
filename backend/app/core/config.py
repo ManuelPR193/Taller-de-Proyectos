@@ -1,6 +1,10 @@
 from pydantic_settings import BaseSettings
 from pydantic import model_validator
-from typing import Optional
+from pathlib import Path
+
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+DEFAULT_DATABASE_URL = f"sqlite:///{(BACKEND_DIR / 'ecologistica.db').as_posix()}"
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "EcoLogística Huancayo"
@@ -17,7 +21,7 @@ class Settings(BaseSettings):
     LOCKOUT_DURATION_MINUTES: int = 15 # RN-001
     
     # Database
-    DATABASE_URL: str = "sqlite:///./ecologistica.db"
+    DATABASE_URL: str = DEFAULT_DATABASE_URL
     CORS_ORIGINS: str = "http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:8000,http://localhost:8000"
     SLOW_QUERY_MS: float = 250.0
     
@@ -36,6 +40,6 @@ class Settings(BaseSettings):
     
     class Config:
         case_sensitive = True
-        env_file = '.env'
+        env_file = str(BACKEND_DIR / ".env")
 
 settings = Settings()

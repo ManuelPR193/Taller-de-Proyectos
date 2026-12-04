@@ -5,20 +5,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api.endpoints import auth, clients, dashboard, drivers, orders, reports, roads, routes, vehicles
+from app.api.endpoints import audit, auth, clients, dashboard, drivers, orders, reports, roads, routes, vehicles
 from app.core.config import settings
-from app.core.security import require_write_user
-from app.db.security_migration import encrypt_legacy_driver_dni
-from app.db.delivery_gps_migration import add_delivery_gps_columns
-from app.db.session import Base, engine
-from app.db.spatial import install_spatial_index
+from app.core.security import require_api_access
+from app.db.maintenance import ensure_operational_audit_table
+from app.db.session import engine
 from app.services.road_network import RoadNetworkError
-
-# Create database tables
-Base.metadata.create_all(bind=engine)
-add_delivery_gps_columns(engine)
-encrypt_legacy_driver_dni(engine)
-install_spatial_index(engine)
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -41,13 +33,20 @@ async def road_error(_request, exc):
 
 app.include_router(roads.router, prefix=f"{settings.API_V1_STR}/roads", tags=["Caminos mínimos Dijkstra"])
 app.include_router(auth.router, prefix=f"{settings.API_V1_STR}/auth", tags=["Autenticación"])
-app.include_router(vehicles.router, dependencies=[Depends(require_write_user)], prefix=f"{settings.API_V1_STR}/vehicles", tags=["Vehículos (RF-001)"])
-app.include_router(drivers.router, dependencies=[Depends(require_write_user)], prefix=f"{settings.API_V1_STR}/drivers", tags=["Conductores (RF-008)"])
-app.include_router(clients.router, dependencies=[Depends(require_write_user)], prefix=f"{settings.API_V1_STR}/clients", tags=["Clientes / Bodegas"])
-app.include_router(orders.router, dependencies=[Depends(require_write_user)], prefix=f"{settings.API_V1_STR}/orders", tags=["Pedidos (RF-002)"])
-app.include_router(routes.router, dependencies=[Depends(require_write_user)], prefix=f"{settings.API_V1_STR}/routes", tags=["Rutas Optimizadas (RF-003, RF-004, RF-007)"])
+app.include_router(vehicles.router, dependencies=[Depends(require_api_access)], prefix=f"{settings.API_V1_STR}/vehicles", tags=["Vehículos (RF-001)"])
+app.include_router(drivers.router, dependencies=[Depends(require_api_access)], prefix=f"{settings.API_V1_STR}/drivers", tags=["Conductores (RF-008)"])
+app.include_router(clients.router, dependencies=[Depends(require_api_access)], prefix=f"{settings.API_V1_STR}/clients", tags=["Clientes / Bodegas"])
+app.include_router(orders.router, dependencies=[Depends(require_api_access)], prefix=f"{settings.API_V1_STR}/orders", tags=["Pedidos (RF-002)"])
+app.include_router(routes.router, dependencies=[Depends(require_api_access)], prefix=f"{settings.API_V1_STR}/routes", tags=["Rutas Optimizadas (RF-003, RF-004, RF-007)"])
+app.include_router(audit.router, dependencies=[Depends(require_api_access)], prefix=f"{settings.API_V1_STR}/audit", tags=["Auditoría operativa"])
 app.include_router(dashboard.router, prefix=f"{settings.API_V1_STR}/dashboard", tags=["Dashboard Sostenibilidad (RF-005)"])
 app.include_router(reports.router, prefix=f"{settings.API_V1_STR}/reports", tags=["Reportes PDF (RF-006)"])
+
+
+@app.on_event("startup")
+def ensure_operational_audit_storage():
+    ensure_operational_audit_table(engine)
+
 
 @app.get("/api/health")
 def health():

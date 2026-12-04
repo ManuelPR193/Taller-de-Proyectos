@@ -95,6 +95,10 @@ export const ModoConductor = () => {
             {selectedRoute.conductor?.nombre} · {selectedRoute.distancia_total_km} km ·{' '}
             {selectedRoute.conductor?.horas_conducidas_dia ?? 0} horas conducidas
           </p>
+          <p>Vehículo asignado: {selectedRoute.vehiculo?.placa || 'No disponible'}</p>
+          {selectedRoute.detalles.length === 0 ? (
+            <p className="glass-panel p-4">Tiene un vehículo asignado, pero todavía no hay pedidos en esta ruta.</p>
+          ) : (
           <ol className="space-y-3">
             {selectedRoute.detalles.map((detail) => (
               <li
@@ -119,9 +123,12 @@ export const ModoConductor = () => {
               </li>
             ))}
           </ol>
-          <Suspense fallback={<p>Cargando mapa; la lista de paradas ya está disponible.</p>}>
-            <RouteMap routes={[selectedRoute]} />
-          </Suspense>
+          )}
+          {selectedRoute.detalles.length > 0 && (
+            <Suspense fallback={<p>Cargando mapa; la lista de paradas ya está disponible.</p>}>
+              <RouteMap routes={[selectedRoute]} />
+            </Suspense>
+          )}
         </>
       )}
     </section>
