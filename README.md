@@ -162,13 +162,13 @@ El proyecto cuenta con una sólida arquitectura documental desarrollada durante 
 
 ### Cierre y evaluación final
 
-- [01. Reporte de Estado](docs/04%20Cierre/01%20Reporte%20de%20Estado%20V_1_0_0.md)
-- [02. Reporte de Variación](docs/04%20Cierre/02%20Reporte%20de%20Variaci%C3%B3n%20V_1_0_0.md)
-- [03. Análisis de Valor Ganado (EVM)](docs/04%20Cierre/03%20Reporte%20de%20An%C3%A1lisis%20de%20Valor%20Ganado%20-%20EVM%20V_1_0_0.md)
-- [04. Tableros de Control Híbridos](docs/04%20Cierre/04%20Tableros%20de%20Control%20-%20H%C3%ADbridos%20V_1_0_0.md)
-- [05. Radiadores de Información](docs/04%20Cierre/05%20Radiadores%20de%20Informaci%C3%B3n%20V_1_0_0.md)
-- [06. Reporte Final del Proyecto](docs/04%20Cierre/06%20Reporte%20Final%20del%20Proyecto%20V_1_0_0.md)
-- [07. Lecciones Aprendidas](docs/04%20Cierre/07%20Reporte%20Final%20de%20Lecciones%20Aprendidas%20V_1_0_0.md)
+- [01. Reporte de Estado](docs/04%20Cierre/01%20Reporte%20de%20Estado%20V_1_1_0.md)
+- [02. Reporte de Variación](docs/04%20Cierre/02%20Reporte%20de%20Variaci%C3%B3n%20V_1_1_0.md)
+- [03. Análisis de Valor Ganado (EVM)](docs/04%20Cierre/03%20Reporte%20de%20An%C3%A1lisis%20de%20Valor%20Ganado%20-%20EVM%20V_1_1_0.md)
+- [04. Tableros de Control Híbridos](docs/04%20Cierre/04%20Tableros%20de%20Control%20-%20H%C3%ADbridos%20V_1_1_0.md)
+- [05. Radiadores de Información](docs/04%20Cierre/05%20Radiadores%20de%20Informaci%C3%B3n%20V_1_1_0.md)
+- [06. Reporte Final del Proyecto](docs/04%20Cierre/06%20Reporte%20Final%20del%20Proyecto%20V_1_1_0.md)
+- [07. Lecciones Aprendidas](docs/04%20Cierre/07%20Reporte%20Final%20de%20Lecciones%20Aprendidas%20V_1_1_0.md)
 - [Evidencia audiovisual y guía de grabación](docs/05%20Video%20proyecto/README.md) — MP4 pendiente de grabación.
 
 ### Seguimiento y cierre

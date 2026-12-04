@@ -42,6 +42,8 @@ No se presenta como cumplido el despliegue de alta disponibilidad en Kubernetes 
 | Seguridad | JWT, RBAC, bcrypt y cifrado AES-256-GCM de DNI descritos en la documentación técnica. | Implementación documentada; no equivale a auditoría independiente de seguridad. |
 | Accesibilidad | Cero violaciones A/AA reportadas en el escenario probado con axe-core. | No cubre auditoría manual completa de todas las pantallas. |
 
+La verificación local del 04/12/2026 sobre la rama `feature/ecologistica-final` (código `dc3d097`) registró 64 pruebas aprobadas y una omitida en el backend, 14 aprobadas en el frontend y compilación de producción correcta. Los resultados E2E de la tabla corresponden al Sprint 4.
+
 ### 2.3 Cronograma
 
 | Hito | Enfoque | Fecha documentada | Resultado |
@@ -90,6 +92,23 @@ La documentación técnica de instalación y Docker facilita reproducir el entor
 
 **Dictamen:** cierre técnico local favorable; cierre académico y aceptación formal pendientes de completar con las evidencias indicadas.
 
+
+## 5. Soluciones similares
+
+El servicio Route de OSRM calcula un recorrido por la red vial para una secuencia de coordenadas y comunica cuándo una coordenada carece de un segmento transitable asociado. Para el operador de Huancayo, esto tiene una consecuencia práctica. Una línea recta entre dos pedidos podría atravesar una manzana e inducir al conductor a error. La interfaz conserva el orden de paradas y permite reintentar la consulta cuando falta geometría. El comportamiento puede reproducirse en las [pruebas de cartografía](../../frontend/src/services/roadRouting.test.js). [Documentación de OSRM](https://project-osrm.org/docs/v5.24.0/api/)
+
+El ejemplo de distribución de OR-Tools incorpora ventanas de atención y un número limitado de muelles. Dos despachos con el mismo tiempo de viaje pueden tener distinta viabilidad si deben cargar a la misma hora. En EcoLogística la decisión equivalente es comprobar qué vehículo y conductor están disponibles antes de comprometer una entrega. La ocupación de muelles sería una posible extensión si el almacén registra tiempos de carga. [Ejemplo de OR-Tools](https://developers.google.com/optimization/routing/cvrptw_resources)
+
+## 6. Evidencias por competencia
+
+| Criterios de la rúbrica | Evidencia y alcance |
+|---|---|
+| 2.1 y 2.2. Experiencia y colaboración | La revisión de fuentes de la sección 5 sustenta decisiones del producto. Las [retrospectivas](<../03 Implementacion/Sprint 4/02 Retrospectiva del Sprint V_1_0_0.md>) permiten reconstruir acuerdos colectivos. Cada integrante puede explicar qué aprendió, qué cambió a partir del aporte de otra persona y señalar el cambio correspondiente. |
+| 3.1 a 3.3. Diversidad, ética y entorno | La cobertura desigual de cartografía y conectividad puede perjudicar a destinatarios de zonas periféricas. Un fallo de localización requiere contrastar el acceso con quien conoce la zona antes de atribuir una demora al conductor. La dependencia de un proveedor global de mapas introduce una decisión de privacidad sobre qué coordenadas compartir. La demostración usa pedidos ficticios. |
+| 4.1 y 4.2. Comprensión y producción escrita | La sección 5 deriva decisiones de dos referencias técnicas. Las secciones 2 a 4 presentan los resultados, sus límites y sus consecuencias para el equipo y para el negocio. |
+| 4.3 y 4.4. Exposición y escucha | El [guion](<../05 Video proyecto/README.md>) organiza la demostración. Para la coevaluación, registrar quién expuso, qué decisión defendió, la pregunta formulada, su respuesta y cómo esa respuesta confirmó o modificó la interpretación inicial. La evidencia se obtiene durante el intercambio real. |
+| 9.1 y 9.2. Sostenibilidad e impacto | El [informe ambiental](<../03 Implementacion/reduccion del impacto ambiental/01 Informe de reduccion del impacto ambiental V_1_0_0.md>) y las pruebas de caché permiten examinar consumo de recursos. Evitar consultas repetidas reduce solicitudes al proveedor. Para estimar beneficios en reparto hay que comparar recorridos con los mismos pedidos, carga y vehículo, y contrastar después con combustible realmente consumido. |
+| 12.1 y 12.2. Restricciones y diseño | Una ruta corta puede incumplir una ventana de entrega o exigir horas adicionales al conductor. Revisar disponibilidad, jornada y capacidad antes del despacho protege al equipo y evita promesas inviables. El costo del ciclo de vida incluye alojamiento, soporte, actualización de mapas, exportación y retiro de datos, además del desarrollo presupuestado en la sección 2.4. Una meta de cero carbono neto requiere inventariar emisiones de reparto y cómputo, medir reducciones y contabilizar emisiones residuales. |
 
 ## Control del documento
 
