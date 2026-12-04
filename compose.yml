@@ -1,16 +1,28 @@
 services:
   app:
-    build: .
+    build:
+      context: .
+      dockerfile: Dockerfile
     ports:
-      - "8000:8000"
+      - "${APP_PORT:-8000}:8000"
     environment:
-      ENVIRONMENT: development
-      SECRET_KEY: ${SECRET_KEY:-local-compose-jwt-secret-change-before-sharing}
-      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:-local-compose-data-secret-change-before-sharing}
+      ENVIRONMENT: production
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in the environment before starting Compose}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?Set DATA_ENCRYPTION_KEY in the environment before starting Compose}
       DATABASE_URL: sqlite:////app/data/ecologistica.db
-      CORS_ORIGINS: http://localhost:8000,http://127.0.0.1:8000
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8000,http://127.0.0.1:8000}
     volumes:
       - ecologistica-data:/app/data
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
     restart: unless-stopped
 
 volumes:

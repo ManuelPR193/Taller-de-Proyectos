@@ -204,3 +204,24 @@ El proyecto cuenta con una sólida arquitectura documental desarrollada durante 
 | 19/11/2026 | **v1.6.0** | Incremento de Sprint 4: Playwright para Chromium/Firefox/WebKit, matriz SUS con promedio calculado de 87,0 pendiente de respaldo de campo, workflows CI/CD y documentación. | `docs/03 Implementacion/Sprint 4/`, `.github/workflows/`, `frontend/e2e/`, `frontend/playwright.config.ts` |
 | 23/11/2026 | **v1.7.0** | Rediseño de acceso siguiendo Taste Skill; informes de cierre híbrido y gráficos trazables. EVM, Jira, costos reales, aceptación y video se mantienen pendientes cuando falta evidencia fuente. | `frontend/src/`, `docs/04 Cierre/`, `docs/05 Video proyecto/`, `.gitignore` |
 
+## Inicio local con Docker Compose
+
+El contenedor sirve el frontend compilado y la API FastAPI en el puerto `8000`. SQLite persiste en el volumen nombrado `ecologistica-data`; la base local `backend/ecologistica.db` no se copia automáticamente. Al arrancar, el contenedor inicializa el esquema y aplica únicamente las tareas de mantenimiento/migraciones aditivas sobre ese volumen; no ejecuta `seed_data.py`.
+
+En PowerShell, genera claves aleatorias solo en el entorno de la sesión y levanta el sistema:
+
+```powershell
+function New-ComposeSecret {
+  $bytes = New-Object byte[] 32
+  $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+  $rng.GetBytes($bytes)
+  $rng.Dispose()
+  [Convert]::ToBase64String($bytes)
+}
+$env:SECRET_KEY = New-ComposeSecret
+$env:DATA_ENCRYPTION_KEY = New-ComposeSecret
+docker compose up --build
+```
+
+Compose exige ambas claves y usa `ENVIRONMENT=production`; no hay claves predeterminadas en el archivo. Conserva los mismos valores de claves al recrear el servicio para poder validar tokens y descifrar datos existentes. Para detenerlo sin borrar la base persistida, usa `docker compose down` (no agregues `-v`).
+
