@@ -77,3 +77,6 @@ frontend/coverage/
 
 # Local Python virtual environment
 .venv/
+
+.env.recovery
+compose.yml.error-backup
