@@ -1,6 +1,6 @@
 """Functional audit. Failing assertions document real unmet requirements.
 
-Run from backend: venv/Scripts/python -m unittest discover -s tests -v
+Run from backend: .venv\\Scripts\\python.exe -m unittest discover -s tests -p test_validation_audit.py -v
 Requires httpx. Uses a temporary SQLite database, never the running app database.
 """
 import os
@@ -168,13 +168,22 @@ class SolverAudit(unittest.TestCase):
 
 class APIAudit(unittest.TestCase):
     def setUp(self):
+        global engine
+        self.database_temp = tempfile.TemporaryDirectory(
+            prefix="ecologistica-audit-case-"
+        )
+        engine.dispose()
+        database_url = "sqlite:///" + str(
+            Path(self.database_temp.name) / "audit.db"
+        ).replace("\\", "/")
+        engine = create_engine(database_url, connect_args={"check_same_thread": False})
+        SessionLocal.configure(bind=engine)
         self.network_patches = [
             patch('app.services.vrptw_solver.get_road_network', return_value=TEST_NETWORK),
             patch('app.api.endpoints.routes.get_road_network', return_value=TEST_NETWORK),
         ]
         for network_patch in self.network_patches:
             network_patch.start()
-        Base.metadata.drop_all(engine)
         Base.metadata.create_all(engine)
         install_spatial_index(engine)
         failed_login_tracker.clear()
@@ -195,6 +204,8 @@ class APIAudit(unittest.TestCase):
         self.client.close()
         for network_patch in reversed(self.network_patches):
             network_patch.stop()
+        engine.dispose()
+        self.database_temp.cleanup()
 
     def add_order(self, identifier="o1", **changes):
         values = dict(pedido_id=identifier, cliente_id="c1", latitud=-12.0656, longitud=-75.2048,
@@ -203,6 +214,15 @@ class APIAudit(unittest.TestCase):
         values.update(changes)
         with SessionLocal() as db:
             db.add(Pedido(**values))
+            db.commit()
+
+    def link_driver_account(self, conductor_id, usuario_id, email):
+        with SessionLocal() as db:
+            db.add(Usuario(usuario_id=usuario_id, email=email,
+                           password_hash=get_password_hash("test123"),
+                           rol="CONDUCTOR", estado="ACTIVO"))
+            db.flush()
+            db.add(CuentaConductor(usuario_id=usuario_id, conductor_id=conductor_id))
             db.commit()
 
     def add_route(self, delivered=False, route_date=None):
@@ -215,6 +235,71 @@ class APIAudit(unittest.TestCase):
                                latitud=-12.0656, longitud=-75.2048, hora_estimada=BASE+timedelta(minutes=5),
                                hora_real_entrega=BASE+timedelta(minutes=5) if delivered else None))
             db.commit()
+
+    def add_shared_route_for_three_clients(self):
+        with SessionLocal() as db:
+            db.add_all([
+                Cliente(cliente_id="c2", nombre_negocio="Bodega Cliente B",
+                        distrito="Chilca", contacto="999000002",
+                        direccion_referencia="Direccion privada B",
+                        latitud=-12.08, longitud=-75.20),
+                Cliente(cliente_id="c3", nombre_negocio="Bodega Cliente C",
+                        distrito="El Tambo", contacto="999000003",
+                        direccion_referencia="Direccion privada C",
+                        latitud=-12.04, longitud=-75.21),
+                Usuario(usuario_id="client-a", email="client-a@example.com",
+                        password_hash=get_password_hash("test123"),
+                        rol="CLIENTE", estado="ACTIVO"),
+                Usuario(usuario_id="driver-shared", email="driver-shared@example.com",
+                        password_hash=get_password_hash("test123"),
+                        rol="CONDUCTOR", estado="ACTIVO"),
+                Usuario(usuario_id="operator-shared", email="operator-shared@example.com",
+                        password_hash=get_password_hash("test123"),
+                        rol="OPERADOR", estado="ACTIVO"),
+                Usuario(usuario_id="auditor-shared", email="auditor-shared@example.com",
+                        password_hash=get_password_hash("test123"),
+                        rol="AUDITOR", estado="ACTIVO"),
+                Pedido(pedido_id="o1", cliente_id="c1", latitud=-12.0656,
+                       longitud=-75.2048, punto_referencia="Direccion privada A",
+                       peso_kg=1, volumen_m3=.1, ventana_inicio=BASE,
+                       ventana_fin=BASE+timedelta(hours=1), estado="ASIGNADO"),
+                Pedido(pedido_id="o2", cliente_id="c2", latitud=-12.08,
+                       longitud=-75.20, punto_referencia="Direccion privada B",
+                       peso_kg=2, volumen_m3=.1, ventana_inicio=BASE,
+                       ventana_fin=BASE+timedelta(hours=1), estado="ASIGNADO"),
+                Pedido(pedido_id="o3", cliente_id="c3", latitud=-12.04,
+                       longitud=-75.21, punto_referencia="Direccion privada C",
+                       peso_kg=3, volumen_m3=.1, ventana_inicio=BASE,
+                       ventana_fin=BASE+timedelta(hours=1), estado="ASIGNADO"),
+            ])
+            db.flush()
+            db.add_all([
+                CuentaCliente(usuario_id="client-a", cliente_id="c1"),
+                CuentaConductor(usuario_id="driver-shared", conductor_id="d1"),
+                Ruta(ruta_id="shared-route", vehiculo_id="v1", conductor_id="d1",
+                     fecha=BASE.date(), distancia_total_km=12,
+                     co2_total_kg=2.4, combustible_estimado_l=1.2,
+                     estado="EN_PROGRESO"),
+            ])
+            db.flush()
+            db.add_all([
+                RutaDetalle(ruta_detalle_id=f"stop-{order_id}", ruta_id="shared-route",
+                            pedido_id=order_id, orden_visita=index,
+                            hora_estimada=BASE+timedelta(minutes=index * 10),
+                            latitud=latitude, longitud=longitude)
+                for index, (order_id, latitude, longitude) in enumerate([
+                    ("o1", -12.0656, -75.2048),
+                    ("o2", -12.08, -75.20),
+                    ("o3", -12.04, -75.21),
+                ], start=1)
+            ])
+            db.commit()
+
+    def authenticate_as(self, email):
+        from app.core.security import create_access_token
+        self.client.headers["Authorization"] = (
+            "Bearer " + create_access_token({"sub": email})
+        )
 
     def test_read_endpoints(self):
         for path in ("/api/health", "/api/v1/vehicles/", "/api/v1/drivers/", "/api/v1/clients/",
@@ -258,9 +343,71 @@ class APIAudit(unittest.TestCase):
     def test_reads_require_authentication(self):
         self.client.headers.pop('Authorization')
         for path in ('/api/v1/vehicles/', '/api/v1/dashboard/metrics',
-                     '/api/v1/reports/sostenibilidad/pdf'):
+                     '/api/v1/drivers/', '/api/v1/clients/', '/api/v1/orders/',
+                     '/api/v1/orders/viewport/ids?south=-12.1&north=-12&west=-75.3&east=-75',
+                     '/api/v1/routes/', '/api/v1/reports/sostenibilidad/pdf',
+                     '/api/v1/roads/path?coordinates=-75.2,-12.06;-75.21,-12.07'):
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 401)
+
+    def test_reads_are_restricted_by_role(self):
+        from app.core.security import create_access_token
+        denied_by_role = {
+            "CLIENTE": ("/api/v1/vehicles/", "/api/v1/drivers/"),
+            "CONDUCTOR": ("/api/v1/vehicles/", "/api/v1/drivers/",
+                          "/api/v1/clients/", "/api/v1/orders/"),
+            "AUDITOR": ("/api/v1/vehicles/", "/api/v1/drivers/",
+                        "/api/v1/clients/", "/api/v1/orders/"),
+        }
+        for role, denied_paths in denied_by_role.items():
+            email = f"{role.lower()}-reader@example.com"
+            with SessionLocal() as db:
+                db.add(Usuario(usuario_id=f"{role}-reader", email=email,
+                               password_hash=get_password_hash("test123"),
+                               rol=role, estado="ACTIVO"))
+                db.commit()
+            self.client.headers["Authorization"] = (
+                "Bearer " + create_access_token({"sub": email})
+            )
+            for path in denied_paths:
+                with self.subTest(role=role, path=path):
+                    self.assertEqual(self.client.get(path).status_code, 403)
+
+        self.assertEqual(self.client.get("/api/v1/dashboard/metrics").status_code, 200)
+
+    def test_road_path_requires_operator_role_before_network_access(self):
+        from app.core.security import create_access_token
+        coordinates = "-75.2,-12.06;-75.21,-12.07"
+        with patch("app.api.endpoints.roads.get_road_network") as network:
+            network.return_value = TEST_NETWORK
+            self.client.headers.pop("Authorization")
+            self.assertEqual(
+                self.client.get("/api/v1/roads/path", params={"coordinates": coordinates}).status_code,
+                401,
+            )
+
+            with SessionLocal() as db:
+                db.add(Usuario(usuario_id="driver-reader", email="driver-reader@example.com",
+                               password_hash=get_password_hash("test123"),
+                               rol="CONDUCTOR", estado="ACTIVO"))
+                db.commit()
+            self.client.headers["Authorization"] = (
+                "Bearer " + create_access_token({"sub": "driver-reader@example.com"})
+            )
+            self.assertEqual(
+                self.client.get("/api/v1/roads/path", params={"coordinates": coordinates}).status_code,
+                403,
+            )
+            network.assert_not_called()
+
+            self.client.headers["Authorization"] = (
+                "Bearer " + create_access_token({"sub": "test@example.com"})
+            )
+            response = self.client.get(
+                "/api/v1/roads/path", params={"coordinates": coordinates}
+            )
+            self.assertEqual(response.status_code, 200, response.text)
+            network.assert_called_once()
 
     def test_public_client_registration_and_login(self):
         self.client.headers.pop('Authorization')
@@ -290,6 +437,127 @@ class APIAudit(unittest.TestCase):
         self.assertEqual([c['cliente_id'] for c in self.client.get('/api/v1/clients/').json()], ['c1'])
         self.assertEqual([o['pedido_id'] for o in self.client.get('/api/v1/orders/').json()], ['o1'])
         self.assertEqual([r['ruta_id'] for r in self.client.get('/api/v1/routes/').json()], ['r1'])
+        viewport = self.client.get('/api/v1/orders/viewport/ids', params=dict(
+            south=-12.07, north=-12.05, west=-75.3, east=-75.1))
+        self.assertEqual(viewport.status_code, 200)
+        self.assertEqual(viewport.json(), ['o1'])
+
+    def test_client_route_response_only_contains_own_stop(self):
+        self.add_shared_route_for_three_clients()
+        self.authenticate_as("client-a@example.com")
+
+        for path in ("/api/v1/routes/", "/api/v1/routes/shared-route"):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200, response.text)
+                routes = response.json() if path.endswith("/") else [response.json()]
+                self.assertEqual(len(routes), 1)
+                route = routes[0]
+                self.assertEqual(
+                    [detail["pedido_id"] for detail in route["detalles"]],
+                    ["o1"],
+                )
+                self.assertNotIn("distancia_total_km", route)
+                self.assertIsNone(route["vehiculo"])
+                self.assertIsNone(route["conductor"])
+                response_text = response.text
+                for private_value in (
+                    "o2", "o3", "Bodega Cliente B", "Bodega Cliente C",
+                    "Direccion privada B", "Direccion privada C",
+                    "999000002", "999000003",
+                ):
+                    self.assertNotIn(private_value, response_text)
+
+    def test_admin_and_operator_keep_global_route_details(self):
+        self.add_shared_route_for_three_clients()
+        for email in ("test@example.com", "operator-shared@example.com"):
+            with self.subTest(email=email):
+                self.authenticate_as(email)
+                for path in ("/api/v1/routes/", "/api/v1/routes/shared-route"):
+                    response = self.client.get(path)
+                    self.assertEqual(response.status_code, 200, response.text)
+                    routes = response.json() if path.endswith("/") else [response.json()]
+                    route = routes[0]
+                    self.assertEqual(
+                        {detail["pedido_id"] for detail in route["detalles"]},
+                        {"o1", "o2", "o3"},
+                    )
+                    self.assertEqual(route["vehiculo"]["placa"], "TEST-1")
+                    self.assertEqual(route["conductor"]["nombre"], "Test")
+                    self.assertIn("Bodega Cliente B", response.text)
+
+    def test_conductor_keeps_all_stops_on_assigned_route(self):
+        self.add_shared_route_for_three_clients()
+        self.authenticate_as("driver-shared@example.com")
+
+        for path in ("/api/v1/routes/", "/api/v1/routes/shared-route"):
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 200, response.text)
+            routes = response.json() if path.endswith("/") else [response.json()]
+            self.assertEqual(
+                {detail["pedido_id"] for detail in routes[0]["detalles"]},
+                {"o1", "o2", "o3"},
+            )
+        self.assertEqual(self.client.get("/api/v1/routes/r1").status_code, 404)
+
+    def test_auditor_route_response_excludes_personal_and_location_data(self):
+        self.add_shared_route_for_three_clients()
+        private_values = (
+            "DNI_PRIVADO_987654321",
+            "NOMBRE_PRIVADO_CLIENTE_B_987654321",
+            "TELEFONO_PRIVADO_987654321",
+            "DIRECCION_PRIVADA_CLIENTE_B_987654321",
+            "UBICACION_PRIVADA_PEDIDO_B_987654321",
+        )
+        with SessionLocal() as db:
+            db.get(Conductor, "d1").dni = private_values[0]
+            client = db.get(Cliente, "c2")
+            client.nombre_negocio = private_values[1]
+            client.contacto = private_values[2]
+            client.direccion_referencia = private_values[3]
+            db.get(Pedido, "o2").punto_referencia = private_values[4]
+            db.commit()
+
+        self.authenticate_as("auditor-shared@example.com")
+
+        for path in ("/api/v1/routes/", "/api/v1/routes/shared-route"):
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 200, response.text)
+            routes = response.json() if path.endswith("/") else [response.json()]
+            self.assertEqual(len(routes), 1)
+            route = routes[0]
+            self.assertEqual(
+                set(route),
+                {
+                    "ruta_id",
+                    "fecha",
+                    "distancia_total_km",
+                    "co2_total_kg",
+                    "combustible_estimado_l",
+                    "estado",
+                },
+            )
+            self.assertEqual(route["ruta_id"], "shared-route")
+            self.assertEqual(route["distancia_total_km"], 12)
+            self.assertEqual(route["co2_total_kg"], 2.4)
+            self.assertEqual(route["combustible_estimado_l"], 1.2)
+            self.assertEqual(route["estado"], "EN_PROGRESO")
+            self.assertEqual(route["fecha"], BASE.date().isoformat())
+            private_fields = {
+                "detalles", "pedido_id", "vehiculo", "conductor",
+                "vehiculo_id", "conductor_id", "latitud", "longitud",
+                "latitud_entrega", "longitud_entrega", "pedido", "cliente",
+                "cliente_id", "contacto", "direccion_referencia",
+                "punto_referencia", "nombre", "nombre_negocio", "dni",
+                "email", "telefono",
+            }
+            self.assertTrue(private_fields.isdisjoint(route))
+            private_coordinates = {
+                -12.0656, -75.2048, -12.08, -75.20, -12.04, -75.21,
+            }
+            self.assertTrue(private_coordinates.isdisjoint(route.values()))
+            for private_value in private_values:
+                self.assertNotIn(private_value, response.text)
 
     def test_new_client_can_create_one_profile_and_own_order(self):
         with SessionLocal() as db:
@@ -341,7 +609,11 @@ class APIAudit(unittest.TestCase):
                        anios_experiencia=2, horas_conducidas_dia=1)
         response = self.client.post('/api/v1/drivers/', json=payload)
         self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(response.json()['dni'], '11223344')
+        self.assertNotIn('dni', response.json())
+        listed = self.client.get('/api/v1/drivers/')
+        self.assertEqual(listed.status_code, 200)
+        self.assertTrue(listed.json())
+        self.assertTrue(all('dni' not in driver for driver in listed.json()))
         with engine.connect() as connection:
             stored = connection.exec_driver_sql(
                 "SELECT dni FROM conductores WHERE conductor_id=?", (response.json()['conductor_id'],)).scalar_one()
@@ -366,6 +638,7 @@ class APIAudit(unittest.TestCase):
 
     def test_generate_and_deliver(self):
         self.add_order()
+        self.link_driver_account("d1", "generation-driver", "generation-driver@example.com")
         response = self.client.post("/api/v1/routes/generate", json={})
         self.assertEqual(response.status_code, 200, response.text)
         routes = response.json()
@@ -440,7 +713,8 @@ class APIAudit(unittest.TestCase):
 
     def test_generate_without_orders(self):
         response = self.client.post("/api/v1/routes/generate", json={})
-        self.assertEqual(response.status_code, 400, response.text)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json(), [])
         with SessionLocal() as db:
             self.assertEqual(db.query(Ruta).count(), 0)
 
@@ -504,10 +778,18 @@ class APIAudit(unittest.TestCase):
         self.assertEqual(len(assignments), len(set(assignments)), "Same vehicle and driver assigned to multiple independent routes")
 
     def test_vehicle_breakdown_reassigns_unfinished_orders(self):
+        self.link_driver_account("d1", "primary-driver", "primary-driver@example.com")
         self.add_route()
         with SessionLocal() as db:
             db.add(Vehiculo(vehiculo_id='v2', placa='BACKUP-2', tipo='FURGON', capacidad_kg=200,
                             consumo_km_l=10, factor_emision_co2=.2, anio_fabricacion=2025))
+            db.add(Conductor(conductor_id='d-backup', nombre='Backup', dni='22334455',
+                             categoria_licencia='A2'))
+            db.add(Usuario(usuario_id='backup-driver', email='backup-driver@example.com',
+                           password_hash=get_password_hash('test123'), rol='CONDUCTOR',
+                           estado='ACTIVO'))
+            db.flush()
+            db.add(CuentaConductor(usuario_id='backup-driver', conductor_id='d-backup'))
             db.commit()
         response = self.client.patch('/api/v1/vehicles/v1/status', json={'estado': 'MANTENIMIENTO'})
         self.assertEqual(response.status_code, 200, response.text)

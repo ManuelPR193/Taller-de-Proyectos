@@ -1,5 +1,5 @@
 from pydantic import BaseModel, EmailStr, Field
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from datetime import datetime, date
 
 # Token Schemas
@@ -51,22 +51,63 @@ class VehiculoOut(VehiculoCreate):
     class Config:
         from_attributes = True
 
+
+class VehicleDeleteRequest(BaseModel):
+    motivo: str = Field(min_length=3, max_length=500)
+
+
 # Driver Schemas (RF-008)
 class ConductorCreate(BaseModel):
     nombre: str
     dni: str = Field(pattern=r'^\d{8}$')
     categoria_licencia: str
     anios_experiencia: int = 0
-    horas_conducidas_dia: float = 0.0 # RN-003 <= 8h limit
+    horas_conducidas_dia: float = Field(default=0.0, ge=0, le=8, allow_inf_nan=False)
     contacto: Optional[str] = None
 
-class ConductorOut(ConductorCreate):
+class ConductorOut(BaseModel):
+    nombre: str
+    categoria_licencia: str
+    anios_experiencia: int
+    horas_conducidas_dia: float
+    horas_conducidas_manual: float = 0.0
+    horas_conducidas_ruta: float = 0.0
+    contacto: Optional[str] = None
     conductor_id: str
     estado: str
     creado_en: datetime
 
     class Config:
         from_attributes = True
+
+
+class ConductorHoursUpdate(BaseModel):
+    horas_conducidas_manual: float = Field(ge=0, le=8, allow_inf_nan=False)
+
+
+class ConductorDeactivateRequest(BaseModel):
+    motivo: str = Field(min_length=3, max_length=500)
+
+
+class ConductorHoursAuditOut(BaseModel):
+    historial_id: str
+    conductor_id: str
+    modificado_por: str
+    nombre_modificador: Optional[str] = None
+    horas_manuales_anteriores: float
+    horas_manuales_nuevas: float
+    horas_ruta_en_momento: float
+    total_anterior: float
+    total_nuevo: float
+    modificado_en: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class ConductorHoursAuditReportOut(ConductorHoursAuditOut):
+    conductor_nombre: str
+
 
 # Client Schemas
 class ClienteCreate(BaseModel):
@@ -96,6 +137,11 @@ class PedidoCreate(BaseModel):
     tipo_producto: str = "NO_PERECEDERO"
     ventana_inicio: datetime
     ventana_fin: datetime
+
+
+class PedidoDeleteRequest(BaseModel):
+    motivo: Optional[str] = Field(default=None, max_length=500)
+
 
 class PedidoOut(PedidoCreate):
     pedido_id: str
@@ -132,6 +178,7 @@ class RutaOut(BaseModel):
     co2_total_kg: float
     combustible_estimado_l: float
     estado: str
+    origen: str = "OPTIMIZADA"
     vehiculo: Optional[VehiculoOut] = None
     conductor: Optional[ConductorOut] = None
     detalles: List[RutaDetalleOut] = []
@@ -139,9 +186,64 @@ class RutaOut(BaseModel):
     class Config:
         from_attributes = True
 
+
+class RutaClienteDetalleOut(BaseModel):
+    ruta_detalle_id: str
+    pedido_id: str
+    orden_visita: int
+    hora_estimada: Optional[datetime] = None
+    hora_real_entrega: Optional[datetime] = None
+    latitud_entrega: Optional[float] = None
+    longitud_entrega: Optional[float] = None
+    latitud: float = Field(ge=-90, le=90, allow_inf_nan=False)
+    longitud: float = Field(ge=-180, le=180, allow_inf_nan=False)
+
+
+class RutaClienteOut(BaseModel):
+    ruta_id: str
+    fecha: date
+    estado: str
+    vehiculo: None = None
+    conductor: None = None
+    detalles: List[RutaClienteDetalleOut]
+
+
+class RutaAuditorOut(BaseModel):
+    ruta_id: str
+    fecha: date
+    distancia_total_km: float
+    co2_total_kg: float
+    combustible_estimado_l: float
+    estado: str
+
 # Route Generation Request
 class RouteGenerationRequest(BaseModel):
     fecha: Optional[date] = None
+
+
+class ManualAssignmentCreate(BaseModel):
+    vehiculo_id: str
+    conductor_id: str
+    fecha: date
+    pedido_ids: List[str] = Field(default_factory=list)
+
+
+class ManualAssignmentUpdate(BaseModel):
+    vehiculo_id: Optional[str] = None
+    conductor_id: Optional[str] = None
+
+
+class AuditoriaOperacionOut(BaseModel):
+    auditoria_id: str
+    accion: str
+    entidad: str
+    entidad_id: str
+    usuario_id: str
+    usuario_nombre: str
+    motivo: Optional[str] = None
+    detalles: Dict[str, Any]
+    creado_en: datetime
+
 
 # Delivery Confirmation Request (RN-010)
 class DeliveryConfirmationRequest(BaseModel):

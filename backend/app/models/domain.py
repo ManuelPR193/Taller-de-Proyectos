@@ -42,6 +42,8 @@ class Conductor(Base):
     categoria_licencia = Column(String(10), nullable=False)
     anios_experiencia = Column(Integer, default=0)
     horas_conducidas_dia = Column(Float, default=0.0) # RN-003 <= 8h limit
+    horas_conducidas_manual = Column(Float, nullable=False, default=0.0)
+    fecha_horas_conducidas_manual = Column(Date, nullable=True)
     contacto = Column(String(30), nullable=True)
     estado = Column(String(20), default="DISPONIBLE")
     creado_en = Column(DateTime, default=datetime.utcnow)
@@ -91,12 +93,23 @@ class Ruta(Base):
     distancia_total_km = Column(Float, default=0.0)
     co2_total_kg = Column(Float, default=0.0)
     combustible_estimado_l = Column(Float, default=0.0)
+    horas_conducidas_estimadas = Column(Float, nullable=False, default=0.0)
     estado = Column(String(30), default="PLANIFICADA") # PLANIFICADA, EN_PROGRESO, COMPLETADA, CANCELADA
     creado_en = Column(DateTime, default=datetime.utcnow)
 
     vehiculo = relationship("Vehiculo")
     conductor = relationship("Conductor")
     detalles = relationship("RutaDetalle", back_populates="ruta", order_by="RutaDetalle.orden_visita", cascade="all, delete-orphan")
+    asignacion_manual = relationship(
+        "AsignacionManual",
+        back_populates="ruta",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+
+    @property
+    def origen(self):
+        return "MANUAL" if self.asignacion_manual is not None else "OPTIMIZADA"
 
 class RutaDetalle(Base):
     __tablename__ = "ruta_detalle"
@@ -114,6 +127,51 @@ class RutaDetalle(Base):
 
     ruta = relationship("Ruta", back_populates="detalles")
     pedido = relationship("Pedido", back_populates="detalles_ruta")
+
+
+class AsignacionManual(Base):
+    __tablename__ = "asignaciones_manuales"
+
+    ruta_id = Column(String(36), ForeignKey("rutas.ruta_id"), primary_key=True)
+    creado_por = Column(String(36), ForeignKey("usuarios.usuario_id"), nullable=True)
+    creado_en = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+    ruta = relationship("Ruta", back_populates="asignacion_manual")
+    usuario = relationship("Usuario")
+
+
+class HistorialHorasConductor(Base):
+    __tablename__ = "historial_horas_conductor"
+
+    historial_id = Column(String(36), primary_key=True, default=generate_uuid)
+    conductor_id = Column(String(36), ForeignKey("conductores.conductor_id"), nullable=False)
+    modificado_por = Column(String(36), ForeignKey("usuarios.usuario_id"), nullable=False)
+    horas_manuales_anteriores = Column(Float, nullable=False)
+    horas_manuales_nuevas = Column(Float, nullable=False)
+    horas_ruta_en_momento = Column(Float, nullable=False)
+    total_anterior = Column(Float, nullable=False)
+    total_nuevo = Column(Float, nullable=False)
+    modificado_en = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+    conductor = relationship("Conductor")
+    usuario = relationship("Usuario")
+
+
+class RegistroAuditoria(Base):
+    __tablename__ = "registros_auditoria"
+
+    auditoria_id = Column(String(36), primary_key=True, default=generate_uuid)
+    accion = Column(String(60), nullable=False)
+    entidad = Column(String(30), nullable=False)
+    entidad_id = Column(String(36), nullable=False, index=True)
+    usuario_id = Column(String(36), ForeignKey("usuarios.usuario_id"), nullable=False)
+    usuario_nombre = Column(String(150), nullable=False)
+    motivo = Column(Text, nullable=True)
+    detalles_json = Column(Text, nullable=False, default="{}")
+    creado_en = Column(DateTime, nullable=False, default=datetime.utcnow, index=True)
+
+    usuario = relationship("Usuario")
+
 
 class ReporteSostenibilidad(Base):
     __tablename__ = "reportes_sostenibilidad"

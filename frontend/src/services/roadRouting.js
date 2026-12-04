@@ -1,4 +1,6 @@
 // The backend computes Dijkstra paths; GeoJSON uses [longitude, latitude].
+import { authHeaders } from './api.js';
+
 const apiBase = import.meta.env?.VITE_API_URL || (
   typeof window !== 'undefined' && window.location.port === '5173'
     ? 'http://127.0.0.1:8000/api/v1' : '/api/v1');
@@ -25,6 +27,7 @@ export async function getRoadRoute(points, signal) {
   try {
     const response = await fetch(`${endpoint}?coordinates=${encodeURIComponent(coordinates)}`, {
       signal: controller.signal,
+      headers: authHeaders(),
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.detail || 'Servicio de rutas no disponible');
@@ -47,7 +50,10 @@ export async function getRoadRoute(points, signal) {
 
 export async function getRoadSegments(points, signal) {
   const coordinates = points.map(([lat,lng]) => `${lng},${lat}`).join(';');
-  const response = await fetch(`${endpoint}?coordinates=${encodeURIComponent(coordinates)}`, {signal});
+  const response = await fetch(`${endpoint}?coordinates=${encodeURIComponent(coordinates)}`, {
+    signal,
+    headers: authHeaders(),
+  });
   const data = await response.json();
   if (!response.ok || !data.routes?.[0]?.segments) throw new Error('No se pudo cargar el mapa');
   return data.routes[0].segments.map(s => s.coordinates.map(([lng,lat]) => [lat,lng]));

@@ -204,3 +204,27 @@ El proyecto cuenta con una sólida arquitectura documental desarrollada durante 
 | 19/11/2026 | **v1.6.0** | Incremento de Sprint 4: Playwright para Chromium/Firefox/WebKit, matriz SUS con promedio calculado de 87,0 pendiente de respaldo de campo, workflows CI/CD y documentación. | `docs/03 Implementacion/Sprint 4/`, `.github/workflows/`, `frontend/e2e/`, `frontend/playwright.config.ts` |
 | 23/11/2026 | **v1.7.0** | Rediseño de acceso siguiendo Taste Skill; informes de cierre híbrido y gráficos trazables. EVM, Jira, costos reales, aceptación y video se mantienen pendientes cuando falta evidencia fuente. | `frontend/src/`, `docs/04 Cierre/`, `docs/05 Video proyecto/`, `.gitignore` |
 
+## Inicio local con Docker Compose
+
+Compose ejecuta FastAPI y el frontend React/Vite en servicios separados. Abre `http://localhost:5173`; Nginx sirve la aplicación y reenvía `/api/` al backend. La API también está disponible directamente en `http://localhost:8000`.
+
+SQLite persiste en el volumen nombrado `ecologistica-data`. En el primer inicio, si el volumen aún no contiene una base, el backend copia `backend/ecologistica.db` desde una montura de solo lectura y aplica las migraciones sobre la copia del volumen. La base original nunca se modifica; no se ejecuta `seed_data.py`. Las claves se pasan al contenedor en tiempo de ejecución y no se incluyen en las imágenes.
+
+En PowerShell, genera claves aleatorias en la sesión y ejecuta:
+
+```powershell
+function New-ComposeSecret {
+  $bytes = New-Object byte[] 32
+  $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+  $rng.GetBytes($bytes)
+  $rng.Dispose()
+  [Convert]::ToBase64String($bytes)
+}
+$env:SECRET_KEY = New-ComposeSecret
+$env:DATA_ENCRYPTION_KEY = New-ComposeSecret
+docker compose build
+docker compose up -d
+```
+
+Compose exige ambas claves y usa `ENVIRONMENT=production`; no hay claves predeterminadas en el archivo. Conserva los mismos valores al recrear los contenedores para poder validar tokens y descifrar datos existentes. Para detenerlo sin borrar la base persistida, usa `docker compose down` (no agregues `-v`).
+
