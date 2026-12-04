@@ -60,12 +60,18 @@ coverage.xml
 # Backup and temp files
 *~
 *.bak
+*.backup
+*.backup.*
 *.tmp
 *.log
 *.pem
 *.key
 *.p12
 *.pfx
+*.db-*
+*.sqlite-*
+*.sqlite3-*
+backups/
 secrets/
 frontend/coverage/
 

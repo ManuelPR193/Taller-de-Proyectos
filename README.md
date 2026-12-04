@@ -1,4 +1,4 @@
-﻿# 🌿 EcoLogística Huancayo 🚛
+# 🌿 EcoLogística Huancayo 🚛
 
 > **Optimizador de Rutas Sostenibles de Última Milla (VRPTW & Green VRP)** desarrollado para la empresa **"DistriRápido S.A.C."** como Proyecto Final de Asignatura (PFA).
 
@@ -206,13 +206,14 @@ El proyecto cuenta con una sólida arquitectura documental desarrollada durante 
 
 ## Inicio local con Docker Compose
 
-Compose ejecuta FastAPI y el frontend React/Vite en servicios separados. Abre `http://localhost:5173`; Nginx sirve la aplicación y reenvía `/api/` al backend. La API también está disponible directamente en `http://localhost:8000`.
+Compose ejecuta FastAPI y el frontend React/Vite en servicios separados. Abre `http://localhost:5173`; Nginx sirve la aplicación y reenvía `/api/` al backend, también disponible directamente en `http://localhost:8000`.
 
-SQLite persiste en el volumen nombrado `ecologistica-data`. En el primer inicio, si el volumen aún no contiene una base, el backend copia `backend/ecologistica.db` desde una montura de solo lectura y aplica las migraciones sobre la copia del volumen. La base original nunca se modifica; no se ejecuta `seed_data.py`. Las claves se pasan al contenedor en tiempo de ejecución y no se incluyen en las imágenes.
+SQLite persiste en el volumen nombrado `ecologistica-data`. La base local `backend/ecologistica.db` no se copia ni modifica automáticamente. Al iniciar, el backend crea las tablas que falten y aplica únicamente mantenimiento aditivo sobre la base del volumen; no ejecuta `seed_data.py`, elimina filas ni reinicia información. Las claves se pasan al contenedor en tiempo de ejecución y no se incluyen en las imágenes. Configura `SECRET_KEY` y `DATA_ENCRYPTION_KEY` en `.env` antes de iniciar Compose y conserva sus valores al recrear los servicios.
 
-En PowerShell, genera claves aleatorias en la sesión y ejecuta:
+Variables de puertos disponibles: `APP_PORT` (8000) y `FRONTEND_PORT` (5173). `CORS_ORIGINS` debe incluir los orígenes desde los que se abrirá el frontend.
 
 ```powershell
+# Genera claves aleatorias con el formato aceptado por el backend.
 function New-ComposeSecret {
   $bytes = New-Object byte[] 32
   $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
@@ -222,9 +223,12 @@ function New-ComposeSecret {
 }
 $env:SECRET_KEY = New-ComposeSecret
 $env:DATA_ENCRYPTION_KEY = New-ComposeSecret
-docker compose build
-docker compose up -d
+# Compose puede leer estas variables directamente desde esta sesión de PowerShell.
+# Define APP_PORT, FRONTEND_PORT y CORS_ORIGINS según tu entorno.
+docker compose config
+docker compose up --build -d
 ```
 
-Compose exige ambas claves y usa `ENVIRONMENT=production`; no hay claves predeterminadas en el archivo. Conserva los mismos valores al recrear los contenedores para poder validar tokens y descifrar datos existentes. Para detenerlo sin borrar la base persistida, usa `docker compose down` (no agregues `-v`).
+Compose exige ambas claves y usa `ENVIRONMENT=production`; no hay claves predeterminadas en el archivo. Para detener los servicios sin borrar la base persistida, usa `docker compose down` (no agregues `-v`).
+
 

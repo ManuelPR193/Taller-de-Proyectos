@@ -4,6 +4,7 @@ Run from backend: .venv\\Scripts\\python.exe -m unittest discover -s tests -p te
 Requires httpx. Uses a temporary SQLite database, never the running app database.
 """
 import os
+import secrets
 import sys
 import tempfile
 import unittest
@@ -40,6 +41,7 @@ from app.services.vrptw_solver import VRPTWSolver, haversine_distance
 from app.db.spatial import install_spatial_index
 
 BASE = datetime.combine(datetime.now().date(), time(8))
+TEST_PASSWORD = secrets.token_urlsafe(24)
 
 
 class DeterministicNetwork:
@@ -194,7 +196,7 @@ class APIAudit(unittest.TestCase):
                 Vehiculo(vehiculo_id="v1", placa="TEST-1", tipo="FURGON", capacidad_kg=100,
                          consumo_km_l=10, factor_emision_co2=.2, anio_fabricacion=2025),
                 Conductor(conductor_id="d1", nombre="Test", dni="12345678", categoria_licencia="A2"),
-                Usuario(usuario_id="u1", email="test@example.com", password_hash=get_password_hash("test123"),
+                Usuario(usuario_id="u1", email="test@example.com", password_hash=get_password_hash(TEST_PASSWORD),
                         rol="ADMINISTRADOR", estado="ACTIVO")])
             db.commit()
         from app.core.security import create_access_token
@@ -219,7 +221,7 @@ class APIAudit(unittest.TestCase):
     def link_driver_account(self, conductor_id, usuario_id, email):
         with SessionLocal() as db:
             db.add(Usuario(usuario_id=usuario_id, email=email,
-                           password_hash=get_password_hash("test123"),
+                           password_hash=get_password_hash(TEST_PASSWORD),
                            rol="CONDUCTOR", estado="ACTIVO"))
             db.flush()
             db.add(CuentaConductor(usuario_id=usuario_id, conductor_id=conductor_id))
@@ -248,16 +250,16 @@ class APIAudit(unittest.TestCase):
                         direccion_referencia="Direccion privada C",
                         latitud=-12.04, longitud=-75.21),
                 Usuario(usuario_id="client-a", email="client-a@example.com",
-                        password_hash=get_password_hash("test123"),
+                        password_hash=get_password_hash(TEST_PASSWORD),
                         rol="CLIENTE", estado="ACTIVO"),
                 Usuario(usuario_id="driver-shared", email="driver-shared@example.com",
-                        password_hash=get_password_hash("test123"),
+                        password_hash=get_password_hash(TEST_PASSWORD),
                         rol="CONDUCTOR", estado="ACTIVO"),
                 Usuario(usuario_id="operator-shared", email="operator-shared@example.com",
-                        password_hash=get_password_hash("test123"),
+                        password_hash=get_password_hash(TEST_PASSWORD),
                         rol="OPERADOR", estado="ACTIVO"),
                 Usuario(usuario_id="auditor-shared", email="auditor-shared@example.com",
-                        password_hash=get_password_hash("test123"),
+                        password_hash=get_password_hash(TEST_PASSWORD),
                         rol="AUDITOR", estado="ACTIVO"),
                 Pedido(pedido_id="o1", cliente_id="c1", latitud=-12.0656,
                        longitud=-75.2048, punto_referencia="Direccion privada A",
@@ -309,16 +311,16 @@ class APIAudit(unittest.TestCase):
 
     def test_login_and_lockout(self):
         path = "/api/v1/auth/login"
-        self.assertEqual(self.client.post(path, json=dict(email="test@example.com", password="test123")).status_code, 200)
+        self.assertEqual(self.client.post(path, json=dict(email="test@example.com", password=TEST_PASSWORD)).status_code, 200)
         for expected in (401, 401, 403):
             self.assertEqual(self.client.post(path, json=dict(email="test@example.com", password="bad")).status_code, expected)
-        self.assertEqual(self.client.post(path, json=dict(email="test@example.com", password="test123")).status_code, 403)
+        self.assertEqual(self.client.post(path, json=dict(email="test@example.com", password=TEST_PASSWORD)).status_code, 403)
 
     def test_inactive_user_cannot_login(self):
         with SessionLocal() as db:
             db.get(Usuario, "u1").estado = "INACTIVO"
             db.commit()
-        response = self.client.post("/api/v1/auth/login", json=dict(email="test@example.com", password="test123"))
+        response = self.client.post("/api/v1/auth/login", json=dict(email="test@example.com", password=TEST_PASSWORD))
         self.assertIn(response.status_code, (401, 403))
 
     def test_write_requires_authentication(self):
@@ -363,7 +365,7 @@ class APIAudit(unittest.TestCase):
             email = f"{role.lower()}-reader@example.com"
             with SessionLocal() as db:
                 db.add(Usuario(usuario_id=f"{role}-reader", email=email,
-                               password_hash=get_password_hash("test123"),
+                               password_hash=get_password_hash(TEST_PASSWORD),
                                rol=role, estado="ACTIVO"))
                 db.commit()
             self.client.headers["Authorization"] = (
@@ -388,7 +390,7 @@ class APIAudit(unittest.TestCase):
 
             with SessionLocal() as db:
                 db.add(Usuario(usuario_id="driver-reader", email="driver-reader@example.com",
-                               password_hash=get_password_hash("test123"),
+                               password_hash=get_password_hash(TEST_PASSWORD),
                                rol="CONDUCTOR", estado="ACTIVO"))
                 db.commit()
             self.client.headers["Authorization"] = (
@@ -411,9 +413,9 @@ class APIAudit(unittest.TestCase):
 
     def test_public_client_registration_and_login(self):
         self.client.headers.pop('Authorization')
-        response = self.client.post('/api/v1/auth/register', json=dict(email='new@example.com', password='test123', rol='CLIENTE'))
+        response = self.client.post('/api/v1/auth/register', json=dict(email='new@example.com', password=TEST_PASSWORD, rol='CLIENTE'))
         self.assertEqual(response.status_code, 200, response.text)
-        response = self.client.post('/api/v1/auth/login', json=dict(email='new@example.com', password='test123'))
+        response = self.client.post('/api/v1/auth/login', json=dict(email='new@example.com', password=TEST_PASSWORD))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['rol'], 'CLIENTE')
 
@@ -421,7 +423,7 @@ class APIAudit(unittest.TestCase):
         self.add_route()
         with SessionLocal() as db:
             user = Usuario(usuario_id='client-user', email='client@example.com',
-                           password_hash=get_password_hash('test123'), rol='CLIENTE', estado='ACTIVO')
+                           password_hash=get_password_hash(TEST_PASSWORD), rol='CLIENTE', estado='ACTIVO')
             other = Cliente(cliente_id='c2', nombre_negocio='Otro', distrito='Chilca',
                             latitud=-12.08, longitud=-75.20)
             db.add_all([user, other])
@@ -562,7 +564,7 @@ class APIAudit(unittest.TestCase):
     def test_new_client_can_create_one_profile_and_own_order(self):
         with SessionLocal() as db:
             db.add(Usuario(usuario_id='new-client', email='new-client@example.com',
-                           password_hash=get_password_hash('test123'), rol='CLIENTE', estado='ACTIVO'))
+                           password_hash=get_password_hash(TEST_PASSWORD), rol='CLIENTE', estado='ACTIVO'))
             db.commit()
         from app.core.security import create_access_token
         self.client.headers['Authorization'] = 'Bearer ' + create_access_token({'sub': 'new-client@example.com'})
@@ -577,7 +579,7 @@ class APIAudit(unittest.TestCase):
         self.assertEqual(self.client.post('/api/v1/orders/', json=payload).status_code, 200)
 
     def test_registration_cannot_self_grant_admin(self):
-        response = self.client.post("/api/v1/auth/register", json=dict(email="new@example.com", password="test123", rol="ADMINISTRADOR"))
+        response = self.client.post("/api/v1/auth/register", json=dict(email="new@example.com", password=TEST_PASSWORD, rol="ADMINISTRADOR"))
         self.assertIn(response.status_code, (400, 401, 403, 422))
 
     def test_crud_normal_and_invalid_window(self):
@@ -679,7 +681,7 @@ class APIAudit(unittest.TestCase):
         with SessionLocal() as db:
             db.add_all([
                 Usuario(usuario_id='driver-user', email='driver@example.com',
-                        password_hash=get_password_hash('test123'), rol='CONDUCTOR', estado='ACTIVO'),
+                        password_hash=get_password_hash(TEST_PASSWORD), rol='CONDUCTOR', estado='ACTIVO'),
                 Vehiculo(vehiculo_id='v2', placa='TEST-2', tipo='FURGON', capacidad_kg=100,
                          consumo_km_l=10, factor_emision_co2=.2, anio_fabricacion=2025),
                 Conductor(conductor_id='d2', nombre='Otro', dni='87654321', categoria_licencia='A2'),
@@ -786,7 +788,7 @@ class APIAudit(unittest.TestCase):
             db.add(Conductor(conductor_id='d-backup', nombre='Backup', dni='22334455',
                              categoria_licencia='A2'))
             db.add(Usuario(usuario_id='backup-driver', email='backup-driver@example.com',
-                           password_hash=get_password_hash('test123'), rol='CONDUCTOR',
+                           password_hash=get_password_hash(TEST_PASSWORD), rol='CONDUCTOR',
                            estado='ACTIVO'))
             db.flush()
             db.add(CuentaConductor(usuario_id='backup-driver', conductor_id='d-backup'))

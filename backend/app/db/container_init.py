@@ -1,5 +1,4 @@
 import os
-import shutil
 import sys
 
 from app.db.maintenance import initialize_database
@@ -7,16 +6,7 @@ from app.db.session import engine
 
 
 def main():
-    database_path = engine.url.database
-    seed_database_path = "/seed/ecologistica.db"
-    if (
-        database_path
-        and database_path.startswith("/app/data/")
-        and not os.path.exists(database_path)
-        and os.path.isfile(seed_database_path)
-    ):
-        shutil.copy2(seed_database_path, database_path)
-
+    # create_all and maintenance are additive; existing rows are left intact.
     initialize_database(engine)
     os.execv(
         sys.executable,
